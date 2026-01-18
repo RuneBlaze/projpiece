@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import random
 import re
+from dataclasses import dataclass
 from typing import Iterable
-
 
 _DICE_TERM = re.compile(
     r"""

@@ -1,0 +1,222 @@
+<game-state turn="1">
+  <ui-hints>
+    <row id="enemies" xpath="//enemy" label="front"/>
+    <row id="party" xpath="//character" label="back"/>
+    <row id="summons" xpath="//summon" label="allies"/>
+    <stat id="hp" attr="hp" max="max-hp" symbol="♥" color="red"/>
+    <stat id="mp" attr="mp" max="max-mp" symbol="◆" color="blue" for="party"/>
+  </ui-hints>
+
+  <battlefield-description>
+    A crumbling crypt deep beneath the old cathedral. Flickering torches cast dancing shadows
+    on moss-covered stone walls. Ancient sarcophagi line the edges, and a massive altar
+    dominates the far end where the Lich Lord conducts his dark ritual.
+  </battlefield-description>
+
+  <terrain>
+    <!-- Flavor for narration - no mechanical positioning -->
+    <description>Ancient sarcophagi line the walls. Spirit wells flicker with ghostly energy.</description>
+    <!-- Soul collection is handled by Malachar's sigil, not terrain -->
+  </terrain>
+
+  <status-templates quarantine="true">
+    <template id="curse">
+      <status id="curse" turns="3">
+        <sigil when="resolution" hint="{{ @owner }} is Cursed: healing received is halved"/>
+        <sigil when="round-end" auto="@turns -= 1; remove-self if @turns = 0"/>
+      </status>
+    </template>
+    <template id="fear">
+      <status id="fear" turns="2">
+        <sigil when="planning" hint="{{ @owner }} is Feared: attack power reduced by 50%"/>
+        <sigil when="actor-turn-end" auto="@turns -= 1; remove-self if @turns = 0"/>
+      </status>
+    </template>
+    <template id="blessed">
+      <status id="blessed" turns="3">
+        <sigil when="resolution" hint="{{ @owner }} is Blessed: deals 2x damage to undead"/>
+        <sigil when="round-end" auto="@turns -= 1; remove-self if @turns = 0"/>
+      </status>
+    </template>
+    <template id="barrier">
+      <status id="barrier" absorb="30">
+        <sigil when="resolution" hint="{{ @owner }} has a Barrier absorbing next {{ @absorb }} damage"/>
+        <sigil when="round-end" if="@absorb &lt;= 0" auto="remove-self"/>
+      </status>
+    </template>
+    <template id="inspired">
+      <status id="inspired" turns="2">
+        <sigil when="planning" hint="{{ @owner }} is Inspired: +25% damage dealt"/>
+        <sigil when="actor-turn-end" auto="@turns -= 1; remove-self if @turns = 0"/>
+      </status>
+    </template>
+    <template id="lifesteal">
+      <status id="lifesteal" turns="2">
+        <sigil when="resolution" hint="{{ @owner }} has Lifesteal: heals for 50% of damage dealt"/>
+        <sigil when="round-end" auto="@turns -= 1; remove-self if @turns = 0"/>
+      </status>
+    </template>
+  </status-templates>
+
+  <party>
+    <character id="sir-aldric" name="Sir Aldric" class="Paladin" hp="130" max-hp="130" mp="50" max-mp="50" atk="24" def="20" spd="14">
+      <skills>
+        <skill id="attack" name="Holy Smite" mp="0">
+          <description>Strike with blessed steel. Damage: 1d8 + atk - def/2. Deals 2x to undead.</description>
+        </skill>
+        <skill id="divine-light" name="Divine Light" mp="15" target="all-enemies">
+          <description>Radiant burst damages all foes. Damage: 2d6 + 5. Deals 2x to undead. 40% chance to apply Fear for 2 turns.</description>
+        </skill>
+        <skill id="lay-on-hands" name="Lay on Hands" mp="20" target="single-ally">
+          <description>Channel divine energy to heal. Heal: 3d6 + 10. Removes Curse.</description>
+        </skill>
+        <skill id="blessing" name="Blessing" mp="12" target="single-ally">
+          <description>Bestow holy power. Target deals 2x damage to undead for 3 turns.</description>
+        </skill>
+        <skill id="shield-wall" name="Shield Wall" mp="8" target="self">
+          <description>Raise your shield. Grants Barrier absorbing 30 damage.</description>
+        </skill>
+        <skill id="defend" name="Defend" mp="0" target="self">
+          <description>Brace for impact, halving incoming damage until next turn.</description>
+        </skill>
+      </skills>
+      <status />
+    </character>
+
+    <character id="shade" name="Shade" class="Shadow Dancer" hp="75" max-hp="75" mp="60" max-mp="60" atk="28" def="10" spd="28">
+      <skills>
+        <skill id="attack" name="Backstab" mp="0">
+          <description>Strike from the shadows. Damage: 1d6 + atk - def/2. Crits (2x) if target has a status effect.</description>
+        </skill>
+        <skill id="shadow-step" name="Shadow Step" mp="10" target="self">
+          <description>Vanish into darkness. Next attack is guaranteed crit. Evade next attack.</description>
+        </skill>
+        <skill id="poison-blade" name="Poison Blade" mp="8" target="single">
+          <description>Coat blade in toxin. Damage: 1d8 + atk - def/2. Target takes 8 damage/turn for 3 turns.</description>
+        </skill>
+        <skill id="soul-rend" name="Soul Rend" mp="18" target="single">
+          <description>Strike at the spirit. Damage: 2d8 + atk. Ignores defense. Steals 10 MP from target.</description>
+        </skill>
+        <skill id="smoke-bomb" name="Smoke Bomb" mp="12" target="all-allies">
+          <description>Throw a smoke bomb. All allies evade next attack.</description>
+        </skill>
+        <skill id="defend" name="Defend" mp="0" target="self">
+          <description>Brace for impact, halving incoming damage until next turn.</description>
+        </skill>
+      </skills>
+      <status />
+    </character>
+
+    <character id="melody" name="Melody" class="Battle Bard" hp="85" max-hp="85" mp="80" max-mp="80" atk="14" def="12" spd="20">
+      <skills>
+        <skill id="attack" name="Lute Bash" mp="0">
+          <description>Whack with your instrument. Damage: 1d4 + atk - def/2. Not very effective...</description>
+        </skill>
+        <skill id="inspiring-tune" name="Inspiring Tune" mp="12" target="all-allies">
+          <description>Play an uplifting melody. All allies gain Inspired (+25% damage) for 2 turns.</description>
+        </skill>
+        <skill id="soothing-ballad" name="Soothing Ballad" mp="18" target="all-allies">
+          <description>Sing a healing song. Heal all allies for 2d6 + 5.</description>
+        </skill>
+        <skill id="discordant-shriek" name="Discordant Shriek" mp="15" target="all-enemies">
+          <description>Ear-splitting screech. Damage: 2d4 + 8 to all enemies. 30% chance to stun each for 1 turn.</description>
+        </skill>
+        <skill id="counter-melody" name="Counter-Melody" mp="10" target="single-ally">
+          <description>Protective harmony. Target reflects next spell back at caster.</description>
+        </skill>
+        <skill id="requiem" name="Requiem" mp="25" target="all-enemies">
+          <description>Song of death. Damage: 3d6 to all undead enemies. Living enemies are unaffected.</description>
+        </skill>
+        <skill id="defend" name="Defend" mp="0" target="self">
+          <description>Brace for impact, halving incoming damage until next turn.</description>
+        </skill>
+      </skills>
+      <status />
+    </character>
+
+    <inventory>
+      <item id="potion" name="Potion" qty="3">
+        <description>Restores 50 HP to one ally.</description>
+      </item>
+      <item id="ether" name="Ether" qty="2">
+        <description>Restores 30 MP to one ally.</description>
+      </item>
+      <item id="holy-water" name="Holy Water" qty="2">
+        <description>Throw at undead. Deals 40 damage and prevents resurrection for 2 turns.</description>
+      </item>
+      <item id="revive" name="Phoenix Feather" qty="1">
+        <description>Revives a fallen ally with 50% HP.</description>
+      </item>
+    </inventory>
+  </party>
+
+  <battlefield>
+    <enemies>
+      <enemy id="malachar" name="Malachar the Undying" hp="200" max-hp="200" atk="22" def="12" spd="16" type="undead" soul-stacks="0">
+        <skills>
+          <skill id="death-grip" name="Death Grip">
+            <description>Ghostly hands seize a target. Damage: 2d6 + atk - def/2. Applies Curse for 3 turns (halves healing).</description>
+          </skill>
+          <skill id="soul-drain" name="Soul Drain" target="single">
+            <description>Siphon life force. Damage: 2d8 + 10. Heals Malachar for damage dealt. Gains 1 Soul Stack.</description>
+          </skill>
+          <skill id="dark-ritual" name="Dark Ritual" target="self" cooldown="3">
+            <description>Channel dark energy. Consumes 2 Soul Stacks. Gains Lifesteal for 2 turns and +10 atk until end of combat.</description>
+          </skill>
+          <skill id="terrifying-presence" name="Terrifying Presence" target="all" cooldown="4">
+            <description>Unleash an aura of dread. All party members must save or gain Fear for 2 turns (-50% attack).</description>
+          </skill>
+          <skill id="raise-dead" name="Raise Dead" condition="has-soul-stacks">
+            <description>PASSIVE: At round-start, if 3+ Soul Stacks, raise a Skeleton Warrior from a sarcophagus.</description>
+          </skill>
+        </skills>
+        <status />
+        <sigil when="resolution" hint="malachar: undead (takes 2x from holy damage). When a unit dies, gains 20 HP and 1 Soul Stack. Can spend Soul Stacks to raise skeletons."/>
+        <sigil when="round-start" if="@hp &lt; 100" task="Malachar enters DESPERATE phase! His form becomes more ethereal. Set def to 18 (spectral). Narrate his transformation."/>
+      </enemy>
+
+      <enemy id="ghoul-1" name="Crypt Ghoul" hp="45" max-hp="45" atk="16" def="8" spd="18" type="undead">
+        <skills>
+          <skill id="rending-claws" name="Rending Claws">
+            <description>Slash with filthy claws. Damage: 1d8 + atk - def/2. 25% chance to cause bleeding (5 damage/turn for 2 turns).</description>
+          </skill>
+          <skill id="devour" name="Devour" condition="target-below-30hp">
+            <description>Feast on wounded prey. Damage: 2d8 + atk. Heals ghoul for 50% of damage dealt. Only usable on targets below 30% HP.</description>
+          </skill>
+        </skills>
+        <status />
+        <sigil when="planning" hint="Crypt Ghoul targets wounded enemies. Uses Devour on low HP targets."/>
+        <sigil when="resolution" hint="ghoul-1: undead, takes 2x from holy"/>
+      </enemy>
+
+      <enemy id="ghoul-2" name="Crypt Ghoul" hp="45" max-hp="45" atk="16" def="8" spd="17" type="undead">
+        <skills>
+          <skill id="rending-claws" name="Rending Claws">
+            <description>Slash with filthy claws. Damage: 1d8 + atk - def/2. 25% chance to cause bleeding (5 damage/turn for 2 turns).</description>
+          </skill>
+          <skill id="devour" name="Devour" condition="target-below-30hp">
+            <description>Feast on wounded prey. Damage: 2d8 + atk. Heals ghoul for 50% of damage dealt. Only usable on targets below 30% HP.</description>
+          </skill>
+        </skills>
+        <status />
+        <sigil when="planning" hint="Crypt Ghoul protects Malachar, intercepts attacks when possible."/>
+        <sigil when="resolution" hint="ghoul-2: undead, takes 2x from holy"/>
+      </enemy>
+    </enemies>
+
+    <summons>
+      <!-- Skeletons appear here when raised -->
+    </summons>
+
+    <turn-order>
+      <next actor="shade" />
+      <queued actor="melody" />
+      <queued actor="ghoul-1" />
+      <queued actor="ghoul-2" />
+      <queued actor="malachar" />
+      <queued actor="sir-aldric" />
+    </turn-order>
+  </battlefield>
+
+  <action-log />
+</game-state>

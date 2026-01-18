@@ -1,0 +1,195 @@
+<game-state turn="1">
+  <ui-hints>
+    <row id="enemies" xpath="//enemy" label="front"/>
+    <row id="party" xpath="//character" label="back"/>
+    <stat id="hp" attr="hp" max="max-hp" symbol="♥" color="red"/>
+    <stat id="mp" attr="mp" max="max-mp" symbol="◆" color="blue" for="party"/>
+  </ui-hints>
+
+  <battlefield-description>
+    A quiet observatory built into a cliff face. Warm amber light from the great lens
+    paints the stone in slow-moving bands. Dust drifts in the air like a slow snowfall.
+    The Curator and its glass wardens protect the chamber with patient resolve.
+  </battlefield-description>
+
+  <terrain>
+    <description>Tiered platforms, brass rails, and a central lens that hums with stored light.</description>
+  </terrain>
+
+  <status-templates quarantine="true">
+    <template id="focus">
+      <status id="focus" turns="2">
+        <sigil when="resolution" hint="{{ @owner }} is Focused: all dice rolls get +2 bonus"/>
+        <sigil when="round-end" auto="@turns -= 1; remove-self if @turns = 0"/>
+      </status>
+    </template>
+    <template id="fracture">
+      <status id="fracture" turns="1">
+        <sigil when="resolution" hint="{{ @owner }} is Fractured: next hit deals +10 damage, then Fracture ends"/>
+        <sigil when="actor-turn-end" auto="@turns -= 1; remove-self if @turns = 0"/>
+      </status>
+    </template>
+    <template id="stasis">
+      <status id="stasis" turns="1">
+        <sigil when="planning" hint="{{ @owner }} is in Stasis: next action is skipped"/>
+        <sigil when="actor-turn-end" auto="@turns -= 1; remove-self if @turns = 0"/>
+      </status>
+    </template>
+    <template id="reflective">
+      <status id="reflective" turns="2">
+        <sigil when="resolution" hint="{{ @owner }} is Reflective: attackers take 25% of damage dealt back"/>
+        <sigil when="round-end" auto="@turns -= 1; remove-self if @turns = 0"/>
+      </status>
+    </template>
+  </status-templates>
+
+  <party>
+    <character id="lira" name="Lira" class="Lens Adept" hp="72" max-hp="72" mp="95" max-mp="95" atk="12" def="12" spd="20">
+      <skills>
+        <skill id="attack" name="Star Needle" mp="0">
+          <description>Cast a pinpoint dart of light. Damage: 1d6 + atk - def/2.</description>
+        </skill>
+        <skill id="guiding-thread" name="Guiding Thread" mp="12" target="single-ally">
+          <description>Focus an ally's senses. Apply Focus for 2 turns.</description>
+        </skill>
+        <skill id="lune-ward" name="Lune Ward" mp="14" target="single-ally">
+          <description>Wrap an ally in a pale barrier. Reduce next hit by 12 damage.</description>
+        </skill>
+        <skill id="comet-sigil" name="Comet Sigil" mp="20" target="all-enemies">
+          <description>Mark the ground and call down a split comet. Damage: 2d6 + 6 to all enemies.</description>
+        </skill>
+        <skill id="restore" name="Restore" mp="10" target="single-ally">
+          <description>Mend wounds with steady light. Heal: 2d6 + 4.</description>
+        </skill>
+        <skill id="defend" name="Defend" mp="0" target="self">
+          <description>Brace for impact, halving incoming damage until next turn.</description>
+        </skill>
+      </skills>
+      <status />
+      <sigil when="planning" hint="Lira keeps the team stable with Focus and Lune Ward. Comet Sigil is her burst option."/>
+    </character>
+
+    <character id="rowan" name="Rowan" class="Rampart" hp="98" max-hp="98" mp="55" max-mp="55" atk="16" def="20" spd="14">
+      <skills>
+        <skill id="attack" name="Anchor Strike" mp="0">
+          <description>Heavy downward blow. Damage: 1d8 + atk - def/2.</description>
+        </skill>
+        <skill id="stonewall" name="Stonewall" mp="10" target="single-ally">
+          <description>Raise a fortified stance for an ally. Defense +4 for 2 turns.</description>
+        </skill>
+        <skill id="line-hold" name="Line Hold" mp="8" target="self">
+          <description>Draw enemy attention. Enemies prefer Rowan for 2 turns.</description>
+        </skill>
+        <skill id="reprisal" name="Reprisal" mp="12" target="self">
+          <description>Set a counter. If hit before next turn, counter for 1d8 + atk.</description>
+        </skill>
+        <skill id="defend" name="Defend" mp="0" target="self">
+          <description>Brace for impact, halving incoming damage until next turn.</description>
+        </skill>
+      </skills>
+      <status />
+      <sigil when="planning" hint="Rowan should anchor the fight with Line Hold and Stonewall while others set up."/>
+    </character>
+
+    <character id="sable" name="Sable" class="Glassrunner" hp="78" max-hp="78" mp="65" max-mp="65" atk="20" def="10" spd="26">
+      <skills>
+        <skill id="attack" name="Arc Slash" mp="0">
+          <description>Fast diagonal cut. Damage: 1d8 + atk - def/2.</description>
+        </skill>
+        <skill id="piercing-step" name="Piercing Step" mp="10" target="single">
+          <description>Dash through guard. Damage: 1d6 + atk, ignores half defense.</description>
+        </skill>
+        <skill id="sever-thread" name="Sever Thread" mp="12" target="single">
+          <description>Leave a fine crack. Apply Fracture to the target.</description>
+        </skill>
+        <skill id="dusk-flurry" name="Dusk Flurry" mp="18" target="single">
+          <description>Two rapid cuts. Deal 1d6 + atk - def/2 twice.</description>
+        </skill>
+        <skill id="gale-feint" name="Gale Feint" mp="8" target="self">
+          <description>Step off the attack line. Gain +30% evasion for 1 turn.</description>
+        </skill>
+        <skill id="defend" name="Defend" mp="0" target="self">
+          <description>Brace for impact, halving incoming damage until next turn.</description>
+        </skill>
+      </skills>
+      <status />
+      <sigil when="planning" hint="Sable sets up Fracture and follows with high-tempo hits."/>
+    </character>
+
+    <inventory>
+      <item id="potion" name="Potion" qty="3">
+        <description>Restores 50 HP to one ally.</description>
+      </item>
+      <item id="ether" name="Ether" qty="2">
+        <description>Restores 30 MP to one ally.</description>
+      </item>
+      <item id="amber-salve" name="Amber Salve" qty="1">
+        <description>Remove Stasis from an ally and heal 20 HP.</description>
+      </item>
+    </inventory>
+  </party>
+
+  <battlefield>
+    <enemies>
+      <enemy id="curator" name="The Curator" hp="160" max-hp="160" atk="18" def="16" spd="18">
+        <skills>
+          <skill id="prism-ray" name="Prism Ray" target="single">
+            <description>Focus the lens into a tight beam. Damage: 2d6 + atk - def/2. 25% chance to apply Focus to self.</description>
+          </skill>
+          <skill id="stasis-bell" name="Stasis Bell" target="single">
+            <description>Ring a low note that halts motion. Apply Stasis for 1 turn.</description>
+          </skill>
+          <skill id="rebalance" name="Rebalance" target="self" cooldown="3">
+            <description>Realign the chamber. Heal 20 HP and remove one debuff.</description>
+          </skill>
+          <skill id="lightfold" name="Lightfold" target="self" cooldown="4">
+            <description>Diffuse incoming force. Gain Reflective for 2 turns.</description>
+          </skill>
+        </skills>
+        <status />
+        <sigil when="planning" hint="curator: Mixes control with sustain. Watch for Stasis Bell when you are setting up big turns."/>
+        <sigil when="round-start" if="@hp &lt; 80" task="The Curator opens the iris. Summon 2 Glass Motes (hp=35 each). Increase Curator atk to 22. Narrate the chamber brightening."/>
+      </enemy>
+
+      <enemy id="warden" name="Lens Warden" hp="70" max-hp="70" atk="16" def="18" spd="14">
+        <skills>
+          <skill id="shield-bash" name="Shield Bash" target="single">
+            <description>Blunt strike with a lens shield. Damage: 1d6 + atk - def/2. 20% chance to Stun (skip next action).</description>
+          </skill>
+          <skill id="refraction" name="Refraction" target="self" cooldown="3">
+            <description>Angle the shield. Gain Reflective for 2 turns.</description>
+          </skill>
+          <skill id="shatter-line" name="Shatter Line" target="single">
+            <description>Expose a weak seam. Apply Fracture to the target.</description>
+          </skill>
+        </skills>
+        <status />
+        <sigil when="planning" hint="warden: High defense. Use Fracture or Piercing Step to cut through."/>
+      </enemy>
+
+      <enemy id="mote1" name="Glass Mote" hp="35" max-hp="35" atk="14" def="8" spd="24">
+        <skills>
+          <skill id="shard-drift" name="Shard Drift" target="single">
+            <description>Fast slicing pass. Damage: 1d6 + atk - def/2.</description>
+          </skill>
+          <skill id="glitter" name="Glitter" target="self">
+            <description>Dazzle the area. Gain Focus for 2 turns.</description>
+          </skill>
+        </skills>
+        <status />
+        <sigil when="planning" hint="glass mote: fragile but fast. Consider clearing them before the Curator ramps up."/>
+      </enemy>
+    </enemies>
+
+    <turn-order>
+      <next actor="sable" />
+      <queued actor="mote1" />
+      <queued actor="lira" />
+      <queued actor="warden" />
+      <queued actor="rowan" />
+      <queued actor="curator" />
+    </turn-order>
+  </battlefield>
+
+  <action-log />
+</game-state>

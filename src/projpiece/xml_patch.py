@@ -30,8 +30,24 @@ class PatchResult:
     warnings: list[str] | None = None
 
 
+def _get_owner_id(node: etree._Element) -> str:
+    """Walk up the tree to find the owning entity (character/enemy/summon) id."""
+    current = node
+    while current is not None:
+        if current.tag in ("character", "enemy", "summon"):
+            return current.get("id", "")
+        current = current.getparent()
+    return ""
+
+
 def _resolve_refs(text: str, node: etree._Element, root: etree._Element) -> str:
-    """Resolve @attr and $xpath references in text."""
+    """Resolve @attr and $xpath references in text.
+
+    Special references:
+    - @owner: the id of the parent character/enemy/summon
+    - @attr: any attribute on the current node or its ancestors
+    - $xpath: xpath expression evaluated from root
+    """
 
     # Resolve $xpath references first
     def resolve_xpath(m: re.Match) -> str:
@@ -49,9 +65,20 @@ def _resolve_refs(text: str, node: etree._Element, root: etree._Element) -> str:
     text = re.sub(r"\$([^\s|,\}]+)", resolve_xpath, text)
 
     # Resolve @attr references (handles hyphenated attrs like @max-hp)
+    # Walks up the tree to find attributes (e.g., @stacks on parent <status>)
     def resolve_attr(m: re.Match) -> str:
         attr = m.group(1)
-        return node.get(attr, "0")
+        # Special case: @owner returns the parent entity's id
+        if attr == "owner":
+            return _get_owner_id(node)
+        # Walk up tree to find attribute
+        current = node
+        while current is not None:
+            val = current.get(attr)
+            if val is not None:
+                return val
+            current = current.getparent()
+        return "0"
 
     text = re.sub(r"@([\w-]+)", resolve_attr, text)
 
@@ -115,6 +142,30 @@ def interpolate(text: str, node: etree._Element, root: etree._Element) -> str:
         return eval_expr(m.group(1), node, root)
 
     return EXPR_PATTERN.sub(replacer, text)
+
+
+def _interpolate_element_tree(elem: etree._Element, root: etree._Element) -> None:
+    """Recursively interpolate all {{ expr }} in an element tree.
+
+    For each element, expressions are evaluated with that element as context,
+    allowing @attr to reference attributes on the element itself or walk up to parents.
+    """
+    # Interpolate attributes on this element
+    for attr_name, attr_value in list(elem.attrib.items()):
+        if "{{" in attr_value:
+            elem.set(attr_name, interpolate(attr_value, elem, root))
+
+    # Interpolate text content
+    if elem.text and "{{" in elem.text:
+        elem.text = interpolate(elem.text, elem, root)
+
+    # Interpolate tail text
+    if elem.tail and "{{" in elem.tail:
+        elem.tail = interpolate(elem.tail, elem, root)
+
+    # Recurse into children
+    for child in elem:
+        _interpolate_element_tree(child, root)
 
 
 def apply_patch(xml_str: str, ops: list[dict[str, Any]]) -> PatchResult:
@@ -202,16 +253,17 @@ def apply_patch(xml_str: str, ops: list[dict[str, Any]]) -> PatchResult:
                         success=False, error="insert requires 'xml' field", op_index=i
                     )
                 for parent in nodes:
-                    xml_str_interp = interpolate(op["xml"], parent, root)
+                    # Parse the raw XML first (don't interpolate yet)
                     try:
-                        new_elem = etree.fromstring(xml_str_interp.encode())
+                        new_elem = etree.fromstring(op["xml"].encode())
                     except Exception as e:
                         return PatchResult(
                             success=False,
-                            error=f"Invalid XML in insert: {xml_str_interp!r} - {e}",
+                            error=f"Invalid XML in insert: {op['xml']!r} - {e}",
                             op_index=i,
                         )
 
+                    # Insert into tree first (so @owner can walk up to find parent entity)
                     pos = op.get("position", "append")
                     if pos == "append":
                         parent.append(new_elem)
@@ -228,11 +280,16 @@ def apply_patch(xml_str: str, ops: list[dict[str, Any]]) -> PatchResult:
                             idx = list(grandparent).index(parent) + 1
                             grandparent.insert(idx, new_elem)
 
+                    # NOW interpolate the new element tree (after it's in the tree)
+                    _interpolate_element_tree(new_elem, root)
+
                     parent_id = parent.get("id") or parent.tag
+                    # Get interpolated XML for the change record
+                    xml_snippet = etree.tostring(new_elem, encoding="unicode")
                     changes.append(PatchChange(
                         op=op_type,
                         path=parent_id,
-                        xml_snippet=xml_str_interp,
+                        xml_snippet=xml_snippet,
                     ))
 
             elif op_type == "remove":

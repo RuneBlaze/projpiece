@@ -1,0 +1,237 @@
+<game-state turn="1">
+  <ui-hints>
+    <row id="enemies" xpath="//enemy" label="front"/>
+    <row id="party" xpath="//character" label="back"/>
+    <row id="summons" xpath="//summon" label="allies"/>
+    <stat id="hp" attr="hp" max="max-hp" symbol="♥" color="red"/>
+    <stat id="mp" attr="mp" max="max-mp" symbol="◆" color="blue" for="party"/>
+  </ui-hints>
+
+  <battlefield-description>
+    A carnival that exists between dimensions. Impossible geometry stretches in every direction -
+    roller coasters loop through themselves, mirrors reflect things that aren't there, and the
+    calliope music plays backwards. The Ringmaster awaits at the center of this beautiful chaos.
+  </battlefield-description>
+
+  <terrain>
+    <description>Floating platforms, impossible staircases, a carousel that spins in two directions at once.</description>
+  </terrain>
+
+  <status-templates quarantine="true">
+    <template id="mirror-coat">
+      <status id="mirror-coat" turns="2">
+        <sigil when="resolution" hint="{{ @owner }} has Mirror Coat: attackers take 50% of damage dealt back"/>
+        <sigil when="actor-turn-end" auto="@turns -= 1; remove-self if @turns = 0"/>
+      </status>
+    </template>
+    <template id="lucky">
+      <status id="lucky" turns="3">
+        <sigil when="resolution" hint="{{ @owner }} is Lucky: all dice rolls get +2 bonus"/>
+        <sigil when="round-end" auto="@turns -= 1; remove-self if @turns = 0"/>
+      </status>
+    </template>
+    <template id="unlucky">
+      <status id="unlucky" turns="2">
+        <sigil when="resolution" hint="{{ @owner }} is Unlucky: all dice rolls get -2 penalty"/>
+        <sigil when="actor-turn-end" auto="@turns -= 1; remove-self if @turns = 0"/>
+      </status>
+    </template>
+    <template id="echo-link">
+      <status id="echo-link" linked-to="" turns="3">
+        <sigil when="resolution" hint="{{ @owner }} is Echo-Linked to {{ @linked-to }}: can use their skills at 50% power"/>
+        <sigil when="round-end" auto="@turns -= 1; remove-self if @turns = 0"/>
+      </status>
+    </template>
+    <template id="glitched">
+      <status id="glitched" turns="2">
+        <sigil when="planning" hint="{{ @owner }} is Glitched: 50% chance any action fails and damages self for 10"/>
+        <sigil when="actor-turn-end" auto="@turns -= 1; remove-self if @turns = 0"/>
+      </status>
+    </template>
+    <template id="rewinding">
+      <status id="rewinding" stored-hp="0">
+        <sigil when="round-end" hint="{{ @owner }} is Rewinding: at round end, HP resets to {{ @stored-hp }}"/>
+        <sigil when="round-end" task="Reset {{ @owner }}'s HP to {{ @stored-hp }} (Rewind effect). Then remove the rewinding status."/>
+      </status>
+    </template>
+    <template id="stitched">
+      <status id="stitched" partner="">
+        <sigil when="resolution" hint="{{ @owner }} is Stitched to {{ @partner }}: if one dies, both die. If one heals, both heal half."/>
+      </status>
+    </template>
+  </status-templates>
+
+  <party>
+    <character id="echo" name="Echo" class="Chronicler" hp="70" max-hp="70" mp="90" max-mp="90" atk="12" def="14" spd="22">
+      <skills>
+        <skill id="attack" name="Memory Shard" mp="0">
+          <description>Throw a crystallized memory. Damage: 1d6 + atk - def/2.</description>
+        </skill>
+        <skill id="recollection" name="Recollection" mp="15" target="single-ally">
+          <description>UNIQUE: Choose an ally. Until end of combat, Echo can use that ally's last-used skill at 50% power (half damage/healing). Applies Echo-Link status.</description>
+        </skill>
+        <skill id="memory-echo" name="Memory Echo" mp="8" target="varies">
+          <description>Use the skill stored via Recollection at 50% power. Fails if no Echo-Link active.</description>
+        </skill>
+        <skill id="rewind" name="Rewind" mp="20" target="single-ally">
+          <description>Mark ally's current HP. At end of round, their HP resets to that value. Can save from death or undo healing.</description>
+        </skill>
+        <skill id="shared-memory" name="Shared Memory" mp="12" target="all-allies">
+          <description>All allies recall their training. Heal all allies for 2d4 + 5.</description>
+        </skill>
+        <skill id="defend" name="Defend" mp="0" target="self">
+          <description>Brace for impact, halving incoming damage until next turn.</description>
+        </skill>
+      </skills>
+      <status />
+      <sigil when="planning" hint="Echo can use Recollection to copy ally skills. Memory Echo uses the copied skill at half power."/>
+    </character>
+
+    <character id="jinx" name="Jinx" class="Probability Witch" hp="65" max-hp="65" mp="80" max-mp="80" atk="18" def="10" spd="24">
+      <skills>
+        <skill id="attack" name="Hexed Dice" mp="0">
+          <description>Throw cursed dice. Damage: 2d6 (no modifier, pure luck). If doubles, deal double damage.</description>
+        </skill>
+        <skill id="lucky-break" name="Lucky Break" mp="10" target="single-ally">
+          <description>Grant an ally the Lucky status for 3 turns. All their dice rolls get +2.</description>
+        </skill>
+        <skill id="bad-luck" name="Bad Luck" mp="10" target="single">
+          <description>Curse an enemy with Unlucky for 2 turns. All their dice rolls get -2.</description>
+        </skill>
+        <skill id="coin-flip" name="Coin Flip" mp="0" target="single">
+          <description>Flip a coin (50/50). Heads: deal 40 damage. Tails: heal target for 20. High risk, high reward.</description>
+        </skill>
+        <skill id="probability-storm" name="Probability Storm" mp="25" target="all">
+          <description>Chaos magic affects everyone. Roll 1d6 for each unit: 1-2 take 15 damage, 3-4 nothing, 5-6 heal 15. Affects allies and enemies.</description>
+        </skill>
+        <skill id="loaded-dice" name="Loaded Dice" mp="18" target="self">
+          <description>Rig the next roll. Your next attack automatically rolls maximum damage.</description>
+        </skill>
+        <skill id="defend" name="Defend" mp="0" target="self">
+          <description>Brace for impact, halving incoming damage until next turn.</description>
+        </skill>
+      </skills>
+      <status />
+      <sigil when="planning" hint="Jinx's abilities involve chance. Use Lucky Break on allies, Bad Luck on enemies to shift odds."/>
+    </character>
+
+    <character id="patchwork" name="Patchwork" class="The Stitcher" hp="80" max-hp="80" mp="70" max-mp="70" atk="14" def="16" spd="16">
+      <skills>
+        <skill id="attack" name="Needle Jab" mp="0">
+          <description>Stab with a giant needle. Damage: 1d8 + atk - def/2.</description>
+        </skill>
+        <skill id="summon-button" name="Summon Button" mp="12" target="self">
+          <description>Summon a Button Sprite (hp=20, atk=12). It's cute but surprisingly vicious. Max 2 summons.</description>
+        </skill>
+        <skill id="summon-sock" name="Summon Sock Puppet" mp="18" target="self">
+          <description>Summon a Sock Puppet (hp=35, atk=8, def=10). Can taunt enemies to attack it instead. Max 2 summons.</description>
+        </skill>
+        <skill id="stitch-together" name="Stitch Together" mp="15" target="two-summons">
+          <description>Combine two of your summons into one stronger creature. Combined HP, combined ATK, gains both abilities.</description>
+        </skill>
+        <skill id="unravel" name="Unravel" mp="8" target="single">
+          <description>Pull at an enemy's threads. Damage: 1d6 + 10. If target has a buff, remove it and deal +10 damage.</description>
+        </skill>
+        <skill id="mend" name="Mend" mp="14" target="single-ally-or-summon">
+          <description>Stitch wounds closed. Heal: 2d6 + 8. Heals summons for double.</description>
+        </skill>
+        <skill id="defend" name="Defend" mp="0" target="self">
+          <description>Brace for impact, halving incoming damage until next turn.</description>
+        </skill>
+      </skills>
+      <status />
+      <sigil when="planning" hint="Patchwork can have up to 2 summons. Stitch Together combines them into something stronger!"/>
+    </character>
+
+    <inventory>
+      <item id="potion" name="Potion" qty="3">
+        <description>Restores 50 HP to one ally.</description>
+      </item>
+      <item id="ether" name="Ether" qty="2">
+        <description>Restores 30 MP to one ally.</description>
+      </item>
+      <item id="lucky-coin" name="Lucky Coin" qty="1">
+        <description>Flip it. Always lands on heads (guaranteed 40 damage to one enemy).</description>
+      </item>
+      <item id="thread-spool" name="Golden Thread" qty="1">
+        <description>Fully heals one summon and makes it immune to damage for 1 turn.</description>
+      </item>
+    </inventory>
+  </party>
+
+  <battlefield>
+    <enemies>
+      <enemy id="ringmaster" name="The Ringmaster" hp="180" max-hp="180" atk="20" def="14" spd="18" stolen-skill="">
+        <skills>
+          <skill id="spotlight" name="Spotlight" target="single">
+            <description>Blind a target with searing light. Damage: 2d6 + atk - def/2. Target has -25% accuracy next turn.</description>
+          </skill>
+          <skill id="steal-act" name="Steal the Show" target="single" cooldown="3">
+            <description>Copy an enemy's last used skill and use it immediately at full power. Store the skill for later use.</description>
+          </skill>
+          <skill id="use-stolen" name="Encore" target="varies">
+            <description>Use the stolen skill again. Can only use if Steal the Show was used previously.</description>
+          </skill>
+          <skill id="carnival-chaos" name="Carnival Chaos" target="all" cooldown="4">
+            <description>The carnival goes haywire! All units (including allies) are Glitched for 2 turns. 50% chance actions fail.</description>
+          </skill>
+          <skill id="mirror-maze" name="Mirror Maze" target="self" cooldown="3">
+            <description>Surround self with mirrors. Gain Mirror Coat for 2 turns (attackers take 50% damage back).</description>
+          </skill>
+        </skills>
+        <status />
+        <sigil when="resolution" hint="ringmaster: Can steal and reuse party skills. Watch what abilities you use!"/>
+        <sigil when="round-start" if="@hp &lt; 90" task="The Ringmaster's mask cracks! Phase 2 begins. He summons 2 Carnival Masks (hp=25 each). His atk increases to 28. Narrate the dramatic transformation."/>
+      </enemy>
+
+      <enemy id="mime" name="Copycat Mime" hp="50" max-hp="50" atk="15" def="8" spd="20" last-hit-by="">
+        <skills>
+          <skill id="mimic" name="Mimic">
+            <description>Copy the last attack used against this Mime and use it back at the attacker at 75% power.</description>
+          </skill>
+          <skill id="invisible-wall" name="Invisible Wall" target="self">
+            <description>Create an invisible barrier. Block the next attack completely, then barrier breaks.</description>
+          </skill>
+          <skill id="silent-scream" name="Silent Scream" target="all-enemies">
+            <description>Soundless psychic assault. Damage: 1d6 + 8 to all. Cannot be reflected or copied.</description>
+          </skill>
+        </skills>
+        <status />
+        <sigil when="resolution" hint="mime: Copies attacks used against it! Use non-damaging moves or abilities that are bad when reflected."/>
+        <sigil when="planning" hint="Copycat Mime will Mimic if hit last turn. Consider using buffs instead of attacks."/>
+      </enemy>
+
+      <enemy id="juggler" name="Chaos Juggler" hp="45" max-hp="45" atk="18" def="6" spd="26" balls="3">
+        <skills>
+          <skill id="throw-ball" name="Throw Ball" target="single">
+            <description>Throw a juggling ball. Damage: 1d8 + atk - def/2. Consumes 1 ball. Can throw up to 3 times per turn.</description>
+          </skill>
+          <skill id="catch-all" name="Catch All" target="self" cooldown="2">
+            <description>Recover all thrown balls. Reset balls to 3.</description>
+          </skill>
+          <skill id="explosive-finale" name="Explosive Finale" condition="balls=0">
+            <description>When out of balls, the juggler explodes! Deals 30 damage to all enemies but also 15 to self.</description>
+          </skill>
+        </skills>
+        <status />
+        <sigil when="planning" hint="juggler has {{ @balls }} balls. Can attack multiple times but runs out. At 0 balls, uses Explosive Finale!"/>
+        <sigil when="resolution" hint="chaos-juggler: Fast and hits multiple times per turn. Runs out of ammo then explodes."/>
+      </enemy>
+    </enemies>
+
+    <summons>
+      <!-- Summons appear here -->
+    </summons>
+
+    <turn-order>
+      <next actor="juggler" />
+      <queued actor="jinx" />
+      <queued actor="echo" />
+      <queued actor="mime" />
+      <queued actor="ringmaster" />
+      <queued actor="patchwork" />
+    </turn-order>
+  </battlefield>
+
+  <action-log />
+</game-state>

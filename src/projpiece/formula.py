@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 import io
 import random
 import re
+from dataclasses import dataclass, field
 from typing import Any
 
 from lupa import LuaRuntime

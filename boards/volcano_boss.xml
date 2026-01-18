@@ -1,0 +1,205 @@
+<game-state turn="1">
+  <ui-hints>
+    <row id="enemies" xpath="//enemy" label="front"/>
+    <row id="party" xpath="//character" label="back"/>
+    <row id="summons" xpath="//summon" label="allies"/>
+    <stat id="hp" attr="hp" max="max-hp" symbol="♥" color="red"/>
+    <stat id="mp" attr="mp" max="max-mp" symbol="◆" color="blue" for="party"/>
+  </ui-hints>
+
+  <!-- BATTLEFIELD DESCRIPTION - LLM uses this for narration and terrain effects -->
+  <battlefield-description>
+    A volcanic crater arena. Molten lava bubbles at the edges. Ancient oil barrels
+    from a forgotten expedition litter the battlefield. The air shimmers with heat.
+  </battlefield-description>
+
+  <terrain>
+    <zone id="lava-pool" location="edges">
+      <sigil when="resolution" hint="Units knocked into lava-pool take 20 fire damage"/>
+    </zone>
+    <zone id="center-platform" location="center">
+      <sigil when="resolution" hint="center-platform: stable ground, no hazards"/>
+    </zone>
+    <hazard id="oil-barrel-1" hp="10" location="left">
+      <sigil when="resolution" hint="oil-barrel-1: if destroyed or hit by fire, EXPLODES and creates oil-slick terrain. [SECOND ORDER EFFECT: deal 25 fire damage to ALL units in area]"/>
+    </hazard>
+    <hazard id="oil-barrel-2" hp="10" location="right">
+      <sigil when="resolution" hint="oil-barrel-2: if destroyed or hit by fire, EXPLODES and creates oil-slick terrain. [SECOND ORDER EFFECT: deal 25 fire damage to ALL units in area]"/>
+    </hazard>
+    <effect id="oil-slick" active="false">
+      <sigil when="resolution" hint="oil-slick: units on oil take 2x damage from fire; fire attacks ignite the slick for 15 damage to all on it"/>
+    </effect>
+  </terrain>
+
+  <!--
+    STATUS TEMPLATES - Copy these to the target's <status> element.
+    @owner auto-resolves to the parent character/enemy/summon id.
+    No manual replacement needed - just insert into the target's status.
+  -->
+  <status-templates quarantine="true">
+    <template id="venom">
+      <status id="venom" stacks="1">
+        <sigil when="round-end" auto="damage:{{ @owner }}:{{ @stacks * 5 }}"/>
+        <sigil when="round-end" task="Narrate: {{ @owner }} takes {{ @stacks * 5 }} venom damage"/>
+        <sigil when="round-end" auto="@stacks -= 1; remove-self if @stacks = 0"/>
+        <sigil when="planning" hint="{{ @owner }} has {{ @stacks }} Venom stacks (5 damage each at round-end)"/>
+      </status>
+    </template>
+    <template id="burn">
+      <status id="burn" turns="3" damage="5">
+        <sigil when="round-start" auto="damage:{{ @owner }}:{{ @damage }}"/>
+        <sigil when="round-start" task="Narrate: {{ @owner }} burns for {{ @damage }} fire damage"/>
+        <sigil when="round-end" auto="@turns -= 1; remove-self if @turns = 0"/>
+      </status>
+    </template>
+    <template id="wet">
+      <status id="wet" turns="2">
+        <sigil when="resolution" hint="{{ @owner }} is Wet: takes 2x damage from ice, immune to burn, fire attacks stun for 1 turn"/>
+        <sigil when="round-end" auto="@turns -= 1; remove-self if @turns = 0"/>
+      </status>
+    </template>
+    <template id="paralyzed">
+      <status id="paralyzed" turns="1">
+        <sigil when="planning" hint="{{ @owner }} is Paralyzed and cannot act this turn"/>
+        <sigil when="actor-turn-end" auto="@turns -= 1; remove-self if @turns = 0"/>
+      </status>
+    </template>
+  </status-templates>
+
+  <party>
+    <character id="kael" name="Kael" class="Venomancer" hp="90" max-hp="90" mp="60" max-mp="60" atk="20" def="12" spd="22">
+      <skills>
+        <skill id="attack" name="Poison Strike" mp="0">
+          <description>Envenom your blade and strike. Damage: 1d6 + atk - def/2. Applies 1 stack of Venom to target.</description>
+        </skill>
+        <skill id="toxic-burst" name="Toxic Burst" mp="15" target="single">
+          <description>CONSUME all Venom stacks on target. Deal 8 damage per stack consumed. If 5+ stacks, also Paralyze for 1 turn.</description>
+        </skill>
+        <skill id="poison-cloud" name="Poison Cloud" mp="20" target="all-enemies">
+          <description>Release a toxic cloud. Apply 2 Venom stacks to all enemies.</description>
+        </skill>
+        <skill id="envenom-weapon" name="Envenom Weapon" mp="10" target="single-ally">
+          <description>Coat ally's weapon in poison. Their next 3 attacks apply 1 Venom stack each.</description>
+        </skill>
+        <skill id="defend" name="Defend" mp="0" target="self">
+          <description>Brace for impact, halving incoming damage until next turn.</description>
+        </skill>
+      </skills>
+      <status />
+    </character>
+
+    <character id="lyra" name="Lyra" class="Hydromancer" hp="70" max-hp="70" mp="100" max-mp="100" atk="10" def="10" spd="18">
+      <skills>
+        <skill id="attack" name="Attack" mp="0">
+          <description>Strike with your staff. Damage: 1d4 + atk - def/2</description>
+        </skill>
+        <skill id="water-bolt" name="Water Bolt" mp="8" target="single">
+          <description>Launch a bolt of pressurized water. Damage: 2d6 + 10. Applies Wet status for 2 turns. Deals 2x to Fire enemies.</description>
+        </skill>
+        <skill id="summon-undine" name="Summon Undine" mp="30" target="self">
+          <description>Summon a Water Spirit ally. Insert a summon element: id="undine", name="Undine", hp="40", atk="18", def="8", spd="20". Undine is autonomous: "attack fire enemies, heal wounded allies with Aqua Mend (heal 2d6)"</description>
+        </skill>
+        <skill id="tidal-wave" name="Tidal Wave" mp="25" target="all-enemies">
+          <description>Crash a wave across all enemies. Damage: 2d8 + 5. Applies Wet. Extinguishes fire effects. Deals 2x to Fire enemies.</description>
+        </skill>
+        <skill id="aqua-shield" name="Aqua Shield" mp="15" target="single-ally">
+          <description>Encase ally in water barrier. Absorbs next 30 fire damage, then breaks. Lasts 3 turns or until depleted.</description>
+        </skill>
+        <skill id="defend" name="Defend" mp="0" target="self">
+          <description>Brace for impact, halving incoming damage until next turn.</description>
+        </skill>
+      </skills>
+      <status />
+    </character>
+
+    <inventory>
+      <item id="potion" name="Potion" qty="3">
+        <description>Restores 50 HP to one ally.</description>
+      </item>
+      <item id="ether" name="Ether" qty="2">
+        <description>Restores 30 MP to one ally.</description>
+      </item>
+      <item id="antidote" name="Antidote" qty="3">
+        <description>Removes all Venom stacks and poison effects from one ally.</description>
+      </item>
+      <item id="ice-bomb" name="Ice Bomb" qty="1">
+        <description>Throw at enemy. Deals 40 ice damage. Removes Wet and applies Frozen for 1 turn (skip turn).</description>
+      </item>
+    </inventory>
+  </party>
+
+  <battlefield>
+    <enemies>
+      <enemy id="ignis" name="Ignis the Flame Lord" hp="180" max-hp="180" atk="25" def="15" spd="16" type="fire">
+        <skills>
+          <skill id="flame-claw" name="Flame Claw">
+            <description>Rake with burning claws. Damage: 2d6 + atk - def/2. 30% chance to apply Burn (5 damage/turn for 3 turns).</description>
+          </skill>
+          <skill id="fireball" name="Fireball" target="single">
+            <description>Hurl a ball of fire. Damage: 3d6 + 10. Can target oil barrels to detonate them.</description>
+          </skill>
+          <skill id="magma-wave" name="Magma Wave" target="all" cooldown="3">
+            <description>Unleash a wave of magma. Damage: 2d8 + 15 to all party members. Ignites any oil-slicks.</description>
+          </skill>
+          <skill id="absorb-flame" name="Absorb Flame" target="self" passive="true">
+            <description>PASSIVE: Fire damage heals Ignis instead of damaging.</description>
+          </skill>
+        </skills>
+        <status>
+          <!-- COUNTDOWN: Eruption charging -->
+          <status id="eruption-charge" countdown="4">
+            <sigil when="round-start" auto="@countdown -= 1"/>
+            <sigil when="planning" hint="Ignis is charging ERUPTION ({{ @countdown }} turns remaining). When countdown hits 0, deals 60 fire damage to ALL units and creates lava-pools everywhere."/>
+            <sigil when="round-start" if="@countdown = 0" task="ERUPTION triggers! Deal 60 fire damage to all party members. Narrate the devastating explosion. Then remove eruption-charge status."/>
+          </status>
+        </status>
+        <!-- ABSORPTION hint -->
+        <sigil when="resolution" hint="ignis ABSORBS fire: fire damage heals him instead. Weak to water (2x damage). If hit while Wet, is Stunned for 1 turn."/>
+        <!-- Phase 2 trigger -->
+        <sigil when="round-start" if="@hp &lt; 90" task="Ignis enters ENRAGED phase! Narrate his fury. Set atk to 35. Add a planning hint that he now uses Magma Wave every turn if available."/>
+      </enemy>
+
+      <enemy id="ember1" name="Ember Sprite" hp="25" max-hp="25" atk="12" def="5" spd="25" type="fire">
+        <skills>
+          <skill id="spark" name="Spark">
+            <description>A small burst of flame. Damage: 1d6 + atk - def/2</description>
+          </skill>
+          <skill id="self-destruct" name="Self-Destruct" condition="hp-below-10">
+            <description>Explode violently. Deals 20 fire damage to one target. Kills self.</description>
+          </skill>
+        </skills>
+        <status />
+        <sigil when="resolution" hint="ember1: if killed by water damage, does not trigger self-destruct"/>
+        <sigil when="planning" hint="Ember Sprite is fast and aggressive, targets lowest HP enemy"/>
+      </enemy>
+
+      <enemy id="ember2" name="Ember Sprite" hp="25" max-hp="25" atk="12" def="5" spd="24" type="fire">
+        <skills>
+          <skill id="spark" name="Spark">
+            <description>A small burst of flame. Damage: 1d6 + atk - def/2</description>
+          </skill>
+          <skill id="self-destruct" name="Self-Destruct" condition="hp-below-10">
+            <description>Explode violently. Deals 20 fire damage to one target. Kills self.</description>
+          </skill>
+        </skills>
+        <status />
+        <sigil when="resolution" hint="ember2: if killed by water damage, does not trigger self-destruct"/>
+        <sigil when="planning" hint="Ember Sprite protects Ignis, intercepts attacks on him when possible"/>
+      </enemy>
+    </enemies>
+
+    <summons>
+      <!-- Summons appear here when created -->
+    </summons>
+
+    <turn-order>
+      <next actor="ember1" />
+      <queued actor="kael" />
+      <queued actor="ember2" />
+      <queued actor="lyra" />
+      <queued actor="ignis" />
+    </turn-order>
+  </battlefield>
+
+  <action-log />
+</game-state>

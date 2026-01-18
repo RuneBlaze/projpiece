@@ -6,11 +6,16 @@ Sigil types:
 - task: Active request (LLM must act)
 
 Phases:
-- round-start: Beginning of round
-- round-end: End of round
+- round-start: Beginning of round (global)
+- round-end: End of round (global)
 - planning: Action tree generation
 - enemy-ai: Enemy decision making
 - resolution: Action execution
+- actor-turn-start: Start of a specific actor's turn (per-actor)
+- actor-turn-end: End of a specific actor's turn (per-actor)
+
+For actor-specific phases, pass actor=<actor_id> to process_sigils.
+Only sigils belonging to that actor (inside their element tree) will be processed.
 """
 
 import re
@@ -20,6 +25,9 @@ from typing import Any
 from lxml import etree
 
 from .xml_patch import interpolate
+
+XML_PARSE_EXCEPTIONS = (etree.XMLSyntaxError, ValueError)
+XPATH_EXCEPTIONS = (etree.XPathEvalError, etree.XPathSyntaxError)
 
 
 @dataclass
@@ -38,6 +46,7 @@ class SigilResult:
     hints: list[str] = field(default_factory=list)
     tasks: list[str] = field(default_factory=list)
     state: str | None = None
+    warnings: list[str] = field(default_factory=list)
 
 
 # Shorthand patterns
@@ -48,13 +57,47 @@ APPLY_STATUS = re.compile(r"^apply:(.+?):(.+)$")
 REMOVE_SELF = re.compile(r"^remove-self$")
 
 
+def _is_quarantined(elem: etree._Element) -> bool:
+    """Check if element or any ancestor has quarantine='true'."""
+    current = elem
+    while current is not None:
+        if current.get("quarantine") == "true":
+            return True
+        current = current.getparent()
+    return False
+
+
+def _belongs_to_actor(elem: etree._Element, actor_id: str) -> bool:
+    """Check if element belongs to an actor (is inside their element tree).
+
+    Walks up the tree looking for a character/enemy/summon with the given id.
+    """
+    current = elem
+    while current is not None:
+        if current.tag in ("character", "enemy", "summon"):
+            return current.get("id") == actor_id
+        current = current.getparent()
+    return False
+
+
+# Actor-specific phases that require filtering by actor
+ACTOR_PHASES = {"actor-turn-start", "actor-turn-end"}
+
+
 def parse_sigils(root: etree._Element) -> list[Sigil]:
-    """Extract all sigils from an XML tree."""
+    """Extract all sigils from an XML tree.
+
+    Skips sigils inside elements with quarantine="true" attribute.
+    """
     sigils = []
 
     for sigil_elem in root.iter("sigil"):
         when = sigil_elem.get("when")
         if not when:
+            continue
+
+        # Skip quarantined sigils (e.g., inside templates)
+        if _is_quarantined(sigil_elem):
             continue
 
         sigil = Sigil(
@@ -73,7 +116,20 @@ def parse_sigils(root: etree._Element) -> list[Sigil]:
     return sigils
 
 
-def evaluate_condition(condition: str, node: etree._Element, root: etree._Element) -> bool:
+def _format_sigil_context(node: etree._Element) -> str:
+    tag = node.tag
+    node_id = node.get("id")
+    if node_id:
+        return f"{tag}#{node_id}"
+    return tag
+
+
+def evaluate_condition(
+    condition: str,
+    node: etree._Element,
+    root: etree._Element,
+    warnings: list[str] | None = None,
+) -> bool:
     """Evaluate a condition string like '@hp < 250 and @phase = 1'."""
     if not condition:
         return True
@@ -85,13 +141,11 @@ def evaluate_condition(condition: str, node: etree._Element, root: etree._Elemen
     def resolve_attr(m: re.Match) -> str:
         attr = m.group(1)
         val = node.get(attr, "0")
-        # Try to keep as number if possible
         try:
-            if "." in val:
-                return val
-            return val
-        except:
+            float(val)
+        except ValueError:
             return f'"{val}"'
+        return val
 
     condition = re.sub(r"@([\w-]+)", resolve_attr, condition)
 
@@ -100,15 +154,19 @@ def evaluate_condition(condition: str, node: etree._Element, root: etree._Elemen
         xpath = m.group(1)
         try:
             result = root.xpath(xpath)
-            if isinstance(result, list):
-                if not result:
-                    return "0"
-                result = result[0]
-            if hasattr(result, "text"):
-                return result.text or "0"
-            return str(result)
-        except:
+        except XPATH_EXCEPTIONS:
+            if warnings is not None:
+                warnings.append(
+                    f"Sigil condition xpath failed for {_format_sigil_context(node)}: {xpath}"
+                )
             return "0"
+        if isinstance(result, list):
+            if not result:
+                return "0"
+            result = result[0]
+        if hasattr(result, "text"):
+            return result.text or "0"
+        return str(result)
 
     condition = re.sub(r"\$([^\s]+)", resolve_xpath, condition)
 
@@ -120,10 +178,19 @@ def evaluate_condition(condition: str, node: etree._Element, root: etree._Elemen
     try:
         return bool(eval(condition))
     except Exception:
+        if warnings is not None:
+            warnings.append(
+                f"Sigil condition eval failed for {_format_sigil_context(node)}: {condition}"
+            )
         return False
 
 
-def parse_shorthand_action(action: str, parent: etree._Element, root: etree._Element) -> list[dict]:
+def parse_shorthand_action(
+    action: str,
+    parent: etree._Element,
+    root: etree._Element,
+    warnings: list[str] | None = None,
+) -> list[dict]:
     """Parse a single shorthand action into patch ops."""
     action = action.strip()
 
@@ -132,7 +199,7 @@ def parse_shorthand_action(action: str, parent: etree._Element, root: etree._Ele
     if " if " in action:
         action, condition = action.rsplit(" if ", 1)
         action = action.strip()
-        if not evaluate_condition(condition, parent, root):
+        if not evaluate_condition(condition, parent, root, warnings=warnings):
             return []  # Condition not met, skip
 
     ops = []
@@ -181,7 +248,11 @@ def parse_shorthand_action(action: str, parent: etree._Element, root: etree._Ele
         amount_str = interpolate(amount_expr, parent, root)
         try:
             amount = eval(amount_str)
-        except:
+        except Exception:
+            if warnings is not None:
+                warnings.append(
+                    f"Sigil damage amount eval failed for {_format_sigil_context(parent)}: {amount_str}"
+                )
             amount = 0
 
         # Interpolate target expression
@@ -192,9 +263,12 @@ def parse_shorthand_action(action: str, parent: etree._Element, root: etree._Ele
             if target_path.startswith("//"):
                 targets = root.xpath(target_path)
             else:
-                # Try as ID lookup
                 targets = root.xpath(f"//*[@id='{target_path}']")
-        except:
+        except XPATH_EXCEPTIONS:
+            if warnings is not None:
+                warnings.append(
+                    f"Sigil damage target xpath failed for {_format_sigil_context(parent)}: {target_path}"
+                )
             return []  # Target not found, skip
 
         if not targets:
@@ -228,7 +302,11 @@ def parse_shorthand_action(action: str, parent: etree._Element, root: etree._Ele
         amount_str = interpolate(amount_expr, parent, root)
         try:
             amount = eval(amount_str)
-        except:
+        except Exception:
+            if warnings is not None:
+                warnings.append(
+                    f"Sigil heal amount eval failed for {_format_sigil_context(parent)}: {amount_str}"
+                )
             amount = 0
 
         target_path = interpolate(target_expr, parent, root)
@@ -238,7 +316,11 @@ def parse_shorthand_action(action: str, parent: etree._Element, root: etree._Ele
                 targets = root.xpath(target_path)
             else:
                 targets = root.xpath(f"//*[@id='{target_path}']")
-        except:
+        except XPATH_EXCEPTIONS:
+            if warnings is not None:
+                warnings.append(
+                    f"Sigil heal target xpath failed for {_format_sigil_context(parent)}: {target_path}"
+                )
             return []
 
         if not targets:
@@ -281,7 +363,11 @@ def parse_shorthand_action(action: str, parent: etree._Element, root: etree._Ele
 
         try:
             targets = root.xpath(f"//*[@id='{target_path}']/status")
-        except:
+        except XPATH_EXCEPTIONS:
+            if warnings is not None:
+                warnings.append(
+                    f"Sigil apply target xpath failed for {_format_sigil_context(parent)}: {target_path}"
+                )
             return []
 
         if not targets:
@@ -299,7 +385,11 @@ def parse_shorthand_action(action: str, parent: etree._Element, root: etree._Ele
     return []
 
 
-def execute_auto_sigil(sigil: Sigil, root: etree._Element) -> etree._Element:
+def execute_auto_sigil(
+    sigil: Sigil,
+    root: etree._Element,
+    warnings: list[str] | None = None,
+) -> etree._Element:
     """Execute a sigil's auto actions on the XML tree."""
     if not sigil.auto:
         return root
@@ -312,7 +402,7 @@ def execute_auto_sigil(sigil: Sigil, root: etree._Element) -> etree._Element:
     actions = [a.strip() for a in sigil.auto.split(";") if a.strip()]
 
     for action in actions:
-        ops = parse_shorthand_action(action, parent, root)
+        ops = parse_shorthand_action(action, parent, root, warnings=warnings)
 
         for op in ops:
             target = op.pop("_target", parent)
@@ -335,7 +425,11 @@ def execute_auto_sigil(sigil: Sigil, root: etree._Element) -> etree._Element:
                         target.append(new_elem)
                     elif pos == "prepend":
                         target.insert(0, new_elem)
-                except:
+                except XML_PARSE_EXCEPTIONS:
+                    if warnings is not None:
+                        warnings.append(
+                            f"Sigil insert parse failed for {_format_sigil_context(target)}: {xml_str}"
+                        )
                     pass
 
     return root
@@ -349,20 +443,31 @@ def interpolate_hint(text: str, parent: etree._Element, root: etree._Element) ->
 def process_sigils(state: str, phase: str, actor: str | None = None) -> SigilResult:
     """Process all sigils for a given phase.
 
+    Args:
+        state: Current XML game state
+        phase: The phase to process (round-start, actor-turn-end, etc.)
+        actor: For actor-specific phases (actor-turn-start, actor-turn-end),
+               only process sigils belonging to this actor
+
     Returns:
         SigilResult with:
         - hints: List of hint texts to inject into prompts
         - tasks: List of task texts for LLM to execute
         - state: Modified XML state (if auto sigils ran)
     """
+    warnings: list[str] = []
     try:
         root = etree.fromstring(state.encode())
-    except Exception:
-        return SigilResult(state=state)
+    except XML_PARSE_EXCEPTIONS:
+        warnings.append("Sigil processing failed: invalid XML state")
+        return SigilResult(state=state, warnings=warnings)
 
     sigils = parse_sigils(root)
     hints = []
     tasks = []
+
+    # Check if this is an actor-specific phase
+    is_actor_phase = phase in ACTOR_PHASES
 
     for sigil in sigils:
         if sigil.when != phase:
@@ -372,13 +477,22 @@ def process_sigils(state: str, phase: str, actor: str | None = None) -> SigilRes
         if parent is None:
             continue
 
+        # For actor-specific phases, filter to only this actor's sigils
+        if is_actor_phase:
+            if actor is None:
+                continue  # Actor required for actor-specific phases
+            if not _belongs_to_actor(sigil.element, actor):
+                continue
+
         # Check sigil-level condition
-        if sigil.condition and not evaluate_condition(sigil.condition, parent, root):
+        if sigil.condition and not evaluate_condition(
+            sigil.condition, parent, root, warnings=warnings
+        ):
             continue
 
         # Execute auto actions
         if sigil.auto:
-            root = execute_auto_sigil(sigil, root)
+            root = execute_auto_sigil(sigil, root, warnings=warnings)
 
         # Collect hints
         if sigil.hint:
@@ -391,15 +505,17 @@ def process_sigils(state: str, phase: str, actor: str | None = None) -> SigilRes
             tasks.append(task_text)
 
     new_state = etree.tostring(root, pretty_print=True, encoding="unicode")
-    return SigilResult(hints=hints, tasks=tasks, state=new_state)
+    return SigilResult(hints=hints, tasks=tasks, state=new_state, warnings=warnings)
 
 
-def gather_hints(state: str, phase: str) -> list[str]:
+def gather_hints(state: str, phase: str) -> tuple[list[str], list[str]]:
     """Gather only hints for a phase (no auto execution)."""
+    warnings: list[str] = []
     try:
         root = etree.fromstring(state.encode())
-    except:
-        return []
+    except XML_PARSE_EXCEPTIONS:
+        warnings.append("Sigil hint gathering failed: invalid XML state")
+        return [], warnings
 
     sigils = parse_sigils(root)
     hints = []
@@ -412,22 +528,26 @@ def gather_hints(state: str, phase: str) -> list[str]:
         if parent is None:
             continue
 
-        if sigil.condition and not evaluate_condition(sigil.condition, parent, root):
+        if sigil.condition and not evaluate_condition(
+            sigil.condition, parent, root, warnings=warnings
+        ):
             continue
 
         if sigil.hint:
             hint_text = interpolate_hint(sigil.hint, parent, root)
             hints.append(hint_text)
 
-    return hints
+    return hints, warnings
 
 
-def gather_tasks(state: str, phase: str) -> list[str]:
+def gather_tasks(state: str, phase: str) -> tuple[list[str], list[str]]:
     """Gather only tasks for a phase."""
+    warnings: list[str] = []
     try:
         root = etree.fromstring(state.encode())
-    except:
-        return []
+    except XML_PARSE_EXCEPTIONS:
+        warnings.append("Sigil task gathering failed: invalid XML state")
+        return [], warnings
 
     sigils = parse_sigils(root)
     tasks = []
@@ -440,14 +560,16 @@ def gather_tasks(state: str, phase: str) -> list[str]:
         if parent is None:
             continue
 
-        if sigil.condition and not evaluate_condition(sigil.condition, parent, root):
+        if sigil.condition and not evaluate_condition(
+            sigil.condition, parent, root, warnings=warnings
+        ):
             continue
 
         if sigil.task:
             task_text = interpolate_hint(sigil.task, parent, root)
             tasks.append(task_text)
 
-    return tasks
+    return tasks, warnings
 
 
 def process_auto_sigils(state: str, phase: str) -> str:

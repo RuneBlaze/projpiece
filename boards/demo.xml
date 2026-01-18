@@ -1,0 +1,112 @@
+<game-state turn="1">
+  <ui-hints>
+    <row id="enemies" xpath="//enemy" label="front"/>
+    <row id="party" xpath="//character" label="back"/>
+    <stat id="hp" attr="hp" max="max-hp" symbol="♥" color="red"/>
+    <stat id="mp" attr="mp" max="max-mp" symbol="◆" color="blue" for="party"/>
+  </ui-hints>
+  <party>
+    <character id="hero" name="Aether" class="Blade Dancer" hp="120" max-hp="150" mp="45" max-hp="60" atk="28" def="18" spd="24">
+      <skills>
+        <skill id="attack" name="Attack" mp="0">
+          <description>A swift strike with your blade. Damage: 1d8 + atk - def/2</description>
+        </skill>
+        <skill id="crescent-arc" name="Crescent Arc" mp="8" target="all-enemies">
+          <description>A sweeping slash that cuts through all foes in a wide arc. Damage: 2d6 + atk - def/2</description>
+        </skill>
+        <skill id="blade-storm" name="Blade Storm" mp="20" target="single">
+          <description>Unleash a devastating flurry of strikes on one enemy. Damage: 3d6 + atk - def/2</description>
+        </skill>
+        <skill id="shadow-step" name="Shadow Step" mp="12" target="self">
+          <description>Vanish into shadow, greatly increasing evasion for 2 turns.</description>
+        </skill>
+        <skill id="defend" name="Defend" mp="0" target="self">
+          <description>Brace for impact, halving incoming damage until next turn.</description>
+        </skill>
+      </skills>
+      <status />
+    </character>
+    <character id="mira" name="Mira" class="White Mage" hp="80" max-hp="80" mp="100" max-mp="100" atk="12" def="14" spd="18">
+      <skills>
+        <skill id="attack" name="Attack" mp="0">
+          <description>A reluctant swing of your staff. Damage: 1d6 + atk - def/2</description>
+        </skill>
+        <skill id="cure" name="Cure" mp="12" target="single-ally">
+          <description>Restore moderate HP to one ally with healing light. Heal: 2d6 + 6</description>
+        </skill>
+        <skill id="cura" name="Cura" mp="28" target="all-allies">
+          <description>Bathe the entire party in restorative radiance. Heal: 2d6 + 4</description>
+        </skill>
+        <skill id="protect" name="Protect" mp="10" target="single-ally">
+          <description>Raise an ally's defense for 3 turns.</description>
+        </skill>
+        <skill id="holy" name="Holy" mp="35" target="single">
+          <description>Call down sacred light to smite a foe. Damage: 3d8 + mag - res/2</description>
+        </skill>
+        <skill id="defend" name="Defend" mp="0" target="self">
+          <description>Brace for impact, halving incoming damage until next turn.</description>
+        </skill>
+      </skills>
+      <status />
+    </character>
+    <inventory>
+      <item id="potion" name="Potion" qty="3">
+        <description>Restores 50 HP to one ally.</description>
+      </item>
+      <item id="ether" name="Ether" qty="2">
+        <description>Restores 30 MP to one ally.</description>
+      </item>
+      <item id="phoenixdown" name="Phoenix Down" qty="1">
+        <description>Revives a fallen ally with minimal HP.</description>
+      </item>
+      <item id="antidote" name="Antidote" qty="2">
+        <description>Cures poison.</description>
+      </item>
+    </inventory>
+  </party>
+  <battlefield>
+    <enemies>
+      <enemy id="goblin1" name="Goblin Scout" hp="35" max-hp="35" atk="14" def="8" spd="20">
+        <skills>
+          <skill id="slash" name="Slash">
+            <description>A crude but effective knife attack. Damage: 1d6 + atk - def/2</description>
+          </skill>
+          <skill id="throw-rock" name="Throw Rock">
+            <description>Hurl a rock from a distance. Damage: 1d4 + atk - def/2</description>
+          </skill>
+        </skills>
+        <status>
+          <status id="poison" stacks="2" on="goblin1">
+            <sigil when="round-start" auto="damage:goblin1:{{ @stacks * 5 }}"/>
+            <sigil when="round-start" task="Narrate: goblin1 takes {{ @stacks * 5 }} poison damage"/>
+            <sigil when="round-end" auto="@stacks -= 1; remove-self if @stacks = 0"/>
+          </status>
+        </status>
+        <sigil when="planning" hint="Goblin Scout is cunning - prefers to throw rocks at mages"/>
+      </enemy>
+      <enemy id="slime1" name="Blue Slime" hp="50" max-hp="50" atk="10" def="6" spd="12">
+        <skills>
+          <skill id="tackle" name="Tackle">
+            <description>Throw its gelatinous body at a target. Damage: 1d6 + atk - def/2</description>
+          </skill>
+          <skill id="dissolve" name="Dissolve" target="single">
+            <description>Secrete acid that damages. Damage (100%): 2d4 + atk - def/2</description>
+          </skill>
+          <skill id="split" name="Split" condition="hp-below-50">
+            <description>Divide into two smaller slimes when wounded.</description>
+          </skill>
+        </skills>
+        <status />
+        <sigil when="resolution" hint="slime1: weak to fire (2x damage), resistant to physical (half damage)"/>
+        <sigil when="round-start" if="@hp &lt; 25" task="Blue Slime attempts to Split! Spawn slime2 with half HP."/>
+      </enemy>
+    </enemies>
+    <turn-order>
+      <next actor="hero" />
+      <queued actor="goblin1" />
+      <queued actor="mira" />
+      <queued actor="slime1" />
+    </turn-order>
+  </battlefield>
+  <action-log />
+</game-state>
